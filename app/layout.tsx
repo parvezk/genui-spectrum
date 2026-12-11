@@ -9,7 +9,7 @@ const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"]
 export const metadata: Metadata = {
   title: { default: "GenUI Spectrum", template: "%s · GenUI Spectrum" },
   description:
-    "One prompt rendered four ways, side by side: Markdown text, an A2UI surface, freeform HTML and an AG-UI generated form.",
+    "One prompt answered three ways, live and side by side: Markdown text, generated HTML and an A2UI surface, each with its tokens, cost and timing.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -21,12 +21,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <Link href="/" className="font-semibold tracking-tight text-zinc-950">
               GenUI Spectrum
             </Link>
-            <Link href="/" className="text-zinc-600 hover:text-zinc-950">
-              Gallery
-            </Link>
-            <Link href="/findings" className="text-zinc-600 hover:text-zinc-950">
-              Findings
-            </Link>
+            <span className="text-zinc-500">Text, HTML and A2UI, generated live</span>
             <a
               href="https://github.com/parvezk/genui-spectrum"
               className="ml-auto text-zinc-500 hover:text-zinc-950"
@@ -38,7 +33,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </header>
         <div className="flex-1">{children}</div>
         <footer className="border-t border-zinc-200 px-4 py-4 text-center text-xs text-zinc-500">
-          Every rendering is a saved fixture. The app makes no model or API calls at runtime.
+          Every panel is generated live by Claude from real ESPN data. Nothing on this page is a saved fixture.
         </footer>
       </body>
     </html>
