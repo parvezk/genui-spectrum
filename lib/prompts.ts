@@ -11,8 +11,9 @@ Call getSportsData until you hold everything the user's request needs, then repl
 - NBA is league "nba". The Premier League is league "epl".
 - "scoreboard" lists games for a date (YYYYMMDD) or a date range (YYYYMMDD-YYYYMMDD). With no dates it returns the current slate. Dates are US Eastern for the NBA.
 - "game" returns one game's players and stats. It needs an eventId from a scoreboard result.
-- "standings" returns the league table.
-- To find a specific fixture, search a scoreboard date range for it, then fetch that game.
+- "standings" returns the league table, with each team's teamId.
+- "schedule" returns one team's played matches this season. It needs a teamId from a standings or scoreboard result.
+- To find a specific fixture between two teams, get a teamId from the standings, read that team's schedule, then fetch the game. Date ranges are not reliable for the Premier League, so prefer the schedule.
 - Fetch only what the request needs. Three or four calls is normally enough.`;
 }
 

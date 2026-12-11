@@ -9,13 +9,14 @@ export const maxDuration = 300;
 
 const querySchema = z.object({
   league: z.enum(["nba", "epl"]),
-  kind: z.enum(["scoreboard", "game", "standings"]),
+  kind: z.enum(["scoreboard", "game", "standings", "schedule"]),
   dates: z
     .string()
     .regex(/^\d{8}(-\d{8})?$/)
     .optional()
     .describe("YYYYMMDD or YYYYMMDD-YYYYMMDD. Scoreboard only."),
   eventId: z.string().regex(/^\d+$/).optional().describe('Required for kind "game".'),
+  teamId: z.string().regex(/^\d+$/).optional().describe('Required for kind "schedule".'),
 });
 
 /** GET runs one data query with no model call. Useful for checking the ESPN shapes. */
@@ -53,7 +54,7 @@ export async function POST(request: Request) {
       tools: {
         getSportsData: tool({
           description:
-            "Fetch real NBA or Premier League data: a scoreboard for a date or date range, one game's players and stats, or the league standings.",
+            "Fetch real NBA or Premier League data: a scoreboard for a date or date range, one game's players and stats, the league standings, or one team's played matches this season.",
           inputSchema: querySchema,
           execute: async (query) => {
             try {

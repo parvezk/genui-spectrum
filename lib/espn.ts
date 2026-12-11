@@ -12,15 +12,17 @@ const LEAGUES = {
 } as const;
 
 export type League = keyof typeof LEAGUES;
-export type Kind = "scoreboard" | "game" | "standings";
+export type Kind = "scoreboard" | "game" | "standings" | "schedule";
 
 export interface SportsQuery {
   league: League;
   kind: Kind;
   /** YYYYMMDD, or YYYYMMDD-YYYYMMDD for a range. Scoreboard only. */
   dates?: string;
-  /** ESPN event id from a scoreboard result. Required for kind "game". */
+  /** ESPN event id from a scoreboard or schedule result. Required for kind "game". */
   eventId?: string;
+  /** ESPN team id from a scoreboard or standings result. Required for kind "schedule". */
+  teamId?: string;
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -35,10 +37,12 @@ async function get(url: string): Promise<Json> {
 function competitor(c: Json, withLeaders: boolean) {
   return {
     team: c?.team?.displayName,
+    teamId: c?.team?.id,
     abbreviation: c?.team?.abbreviation,
-    logo: c?.team?.logo,
+    logo: c?.team?.logo ?? c?.team?.logos?.[0]?.href,
     homeAway: c?.homeAway,
-    score: c?.score,
+    // Scoreboards give the score as a string, team schedules as an object.
+    score: typeof c?.score === "object" ? c?.score?.displayValue : c?.score,
     winner: c?.winner,
     record: c?.records?.[0]?.summary,
     leaders: withLeaders
@@ -141,6 +145,7 @@ function standings(raw: Json) {
     group: g?.name,
     table: (g?.standings?.entries ?? []).map((e: Json) => ({
       team: e?.team?.displayName,
+      teamId: e?.team?.id,
       abbreviation: e?.team?.abbreviation,
       logo: e?.team?.logos?.[0]?.href,
       stats: Object.fromEntries(
@@ -161,6 +166,11 @@ export async function getSportsData(query: SportsQuery): Promise<unknown> {
   if (query.kind === "game") {
     if (!query.eventId) throw new Error('kind "game" needs an eventId from a scoreboard result');
     return game(await get(`${BASE}/site/v2/sports/${path}/summary?event=${encodeURIComponent(query.eventId)}`));
+  }
+  if (query.kind === "schedule") {
+    if (!query.teamId) throw new Error('kind "schedule" needs a teamId from a scoreboard or standings result');
+    const raw = await get(`${BASE}/site/v2/sports/${path}/teams/${encodeURIComponent(query.teamId)}/schedule`);
+    return { team: raw?.team?.displayName, ...scoreboard(raw) };
   }
   const dates = query.dates ? `&dates=${encodeURIComponent(query.dates)}` : "";
   return scoreboard(await get(`${BASE}/site/v2/sports/${path}/scoreboard?limit=400${dates}`));
