@@ -1,0 +1,167 @@
+/**
+ * The one data source behind the getSportsData tool: ESPN's public scoreboard
+ * endpoints. They are unofficial and undocumented, so every reader below is
+ * defensive and returns a compact shape. All three approaches receive the same
+ * tool results, which keeps the comparison fair.
+ */
+const BASE = "https://site.api.espn.com/apis";
+
+const LEAGUES = {
+  nba: { sport: "basketball", slug: "nba" },
+  epl: { sport: "soccer", slug: "eng.1" },
+} as const;
+
+export type League = keyof typeof LEAGUES;
+export type Kind = "scoreboard" | "game" | "standings";
+
+export interface SportsQuery {
+  league: League;
+  kind: Kind;
+  /** YYYYMMDD, or YYYYMMDD-YYYYMMDD for a range. Scoreboard only. */
+  dates?: string;
+  /** ESPN event id from a scoreboard result. Required for kind "game". */
+  eventId?: string;
+}
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type Json = any;
+
+async function get(url: string): Promise<Json> {
+  const response = await fetch(url, { headers: { accept: "application/json" }, cache: "no-store" });
+  if (!response.ok) throw new Error(`ESPN responded ${response.status} for ${url}`);
+  return response.json();
+}
+
+function competitor(c: Json, withLeaders: boolean) {
+  return {
+    team: c?.team?.displayName,
+    abbreviation: c?.team?.abbreviation,
+    logo: c?.team?.logo,
+    homeAway: c?.homeAway,
+    score: c?.score,
+    winner: c?.winner,
+    record: c?.records?.[0]?.summary,
+    leaders: withLeaders
+      ? (c?.leaders ?? []).map((l: Json) => ({
+          stat: l?.displayName ?? l?.name,
+          player: l?.leaders?.[0]?.athlete?.displayName,
+          value: l?.leaders?.[0]?.displayValue,
+          headshot: l?.leaders?.[0]?.athlete?.headshot,
+        }))
+      : undefined,
+  };
+}
+
+function scoreboard(raw: Json) {
+  const events: Json[] = raw?.events ?? [];
+  const withLeaders = events.length <= 20;
+  return {
+    day: raw?.day?.date,
+    events: events.map((e) => {
+      const comp = e?.competitions?.[0];
+      return {
+        eventId: e?.id,
+        name: e?.name,
+        date: e?.date,
+        status: e?.status?.type?.description,
+        detail: e?.status?.type?.shortDetail,
+        venue: comp?.venue?.fullName,
+        competitors: (comp?.competitors ?? []).map((c: Json) => competitor(c, withLeaders)),
+      };
+    }),
+  };
+}
+
+function athlete(a: Json) {
+  return {
+    name: a?.displayName,
+    jersey: a?.jersey,
+    position: a?.position?.abbreviation,
+    headshot: a?.headshot?.href,
+  };
+}
+
+function game(raw: Json) {
+  const header = raw?.header?.competitions?.[0];
+  // Basketball: boxscore.players[].statistics[0] holds labels plus one stat row per athlete.
+  const boxPlayers = (raw?.boxscore?.players ?? []).map((t: Json) => {
+    const block = t?.statistics?.[0];
+    const labels: string[] = block?.labels ?? block?.names ?? [];
+    return {
+      team: t?.team?.displayName,
+      logo: t?.team?.logo,
+      players: (block?.athletes ?? [])
+        .filter((p: Json) => !p?.didNotPlay)
+        .map((p: Json) => ({
+          ...athlete(p?.athlete),
+          starter: p?.starter,
+          stats: Object.fromEntries(labels.map((label, i) => [label, p?.stats?.[i]])),
+        })),
+    };
+  });
+  // Soccer: rosters[].roster[] holds each player with a list of named stats.
+  const rosters = (raw?.rosters ?? []).map((t: Json) => ({
+    team: t?.team?.displayName,
+    logo: t?.team?.logo,
+    formation: t?.formation,
+    players: (t?.roster ?? []).map((p: Json) => ({
+      ...athlete(p?.athlete),
+      position: p?.position?.abbreviation ?? p?.athlete?.position?.abbreviation,
+      starter: p?.starter,
+      subbedIn: p?.subbedIn,
+      subbedOut: p?.subbedOut,
+      stats: Object.fromEntries(
+        (p?.stats ?? [])
+          .filter((s: Json) => Number(s?.value) !== 0)
+          .map((s: Json) => [s?.shortDisplayName ?? s?.name, s?.displayValue ?? s?.value]),
+      ),
+    })),
+  }));
+  return {
+    eventId: raw?.header?.id,
+    date: header?.date,
+    status: header?.status?.type?.description,
+    competitors: (header?.competitors ?? []).map((c: Json) => competitor(c, false)),
+    teamStats: (raw?.boxscore?.teams ?? []).map((t: Json) => ({
+      team: t?.team?.displayName,
+      stats: Object.fromEntries(
+        (t?.statistics ?? []).map((s: Json) => [s?.label ?? s?.name, s?.displayValue]),
+      ),
+    })),
+    players: boxPlayers.length > 0 ? boxPlayers : rosters,
+    keyEvents: (raw?.keyEvents ?? [])
+      .filter((k: Json) => k?.scoringPlay || /card/i.test(k?.type?.text ?? ""))
+      .map((k: Json) => ({ clock: k?.clock?.displayValue, type: k?.type?.text, text: k?.text })),
+  };
+}
+
+function standings(raw: Json) {
+  const groups: Json[] = raw?.children?.length ? raw.children : [raw];
+  return groups.map((g) => ({
+    group: g?.name,
+    table: (g?.standings?.entries ?? []).map((e: Json) => ({
+      team: e?.team?.displayName,
+      abbreviation: e?.team?.abbreviation,
+      logo: e?.team?.logos?.[0]?.href,
+      stats: Object.fromEntries(
+        (e?.stats ?? [])
+          .filter((s: Json) => s?.abbreviation && s?.displayValue !== undefined)
+          .map((s: Json) => [s.abbreviation, s.displayValue]),
+      ),
+    })),
+  }));
+}
+
+export async function getSportsData(query: SportsQuery): Promise<unknown> {
+  const league = LEAGUES[query.league];
+  const path = `${league.sport}/${league.slug}`;
+  if (query.kind === "standings") {
+    return standings(await get(`${BASE}/v2/sports/${path}/standings`));
+  }
+  if (query.kind === "game") {
+    if (!query.eventId) throw new Error('kind "game" needs an eventId from a scoreboard result');
+    return game(await get(`${BASE}/site/v2/sports/${path}/summary?event=${encodeURIComponent(query.eventId)}`));
+  }
+  const dates = query.dates ? `&dates=${encodeURIComponent(query.dates)}` : "";
+  return scoreboard(await get(`${BASE}/site/v2/sports/${path}/scoreboard?limit=400${dates}`));
+}

@@ -1,57 +1,59 @@
 # GenUI Spectrum
 
-One prompt, rendered four ways, side by side.
+One sports prompt, answered three ways at once by Claude, live and side by side:
 
-| Panel | What the model writes | Rendered with |
+| Panel | What Claude writes | Who owns the look |
 | --- | --- | --- |
-| **Text** | Markdown | `react-markdown` |
-| **A2UI** | An A2UI v0.9.1 surface using only the basic catalog | `@a2ui/react` |
-| **Freeform HTML** | One self-contained interactive page | `<iframe srcdoc sandbox="allow-scripts">` |
-| **AG-UI** | A `generateUserInterface` tool call `{description, data, output}` and a UI `{schema, uiSchema, initialData}` | `@jsonforms/react` (Material renderers) |
+| **Text** | Markdown | The app's stylesheet |
+| **HTML** | A whole HTML/CSS/JS document, shown in a sandboxed iframe | The model |
+| **A2UI** | A2UI v0.9.1 messages against the basic catalog, rendered by `@a2ui/react` | The catalog and renderer |
 
-There are 25 prompts: six answers, six comparisons, six data views and seven input-collecting tasks. Each also has one note per approach on what it could or couldn't express.
+Each panel shows its tokens, cost and timing. This is v2. The first version (25 saved fixtures, four panels, no live calls) is kept on the `bak` branch.
 
-- `/` is the gallery.
-- `/p/[id]` shows one prompt's four renderings side by side, each with a Rendered/Source toggle.
-- `/findings` lists validation failures, the browser check and all the notes.
+## How a run works
 
-## How it works
+1. **Data step.** `POST /api/data` lets Claude call one tool, `getSportsData`, which reads ESPN's public scoreboard endpoints (NBA and Premier League). The tool results are returned to the browser.
+2. **Generation.** The browser sends the same prompt and the same tool results to `POST /api/generate` three times in parallel, once per approach. Only the system prompt changes. Each reply streams into its panel.
+3. **Interaction.** The HTML page handles interaction itself inside its sandbox. A2UI sends a button's event back to Claude through `/api/generate`, and the reply updates the same surface (one round trip). Text does not interact.
 
-The app reads only `/fixtures`. It makes no model or API calls, at build time or at runtime, and needs no environment variables.
+## Metrics
 
-```
-prompts/prompts.json      the 25 prompts
-generation/<id>/          the saved output for each prompt
-  text.md  a2ui.json  page.html  agui.json  notes.json
-scripts/build-fixtures.mjs   validates each output and writes fixtures/<id>.json
-scripts/browser-check.mjs    opens every page in Chromium and writes fixtures/browser-check.json
-fixtures/                 what the app renders
-```
+All times run from the moment a panel's generation request is sent.
 
-The renderings were written by Claude directly in an agent session. Each was validated after it was written and none was changed after validation; a rendering that fails stays in its fixture with its errors and the app shows the failure in its place. The exact pre-validation corrections are recorded in the `generation.method` field of every fixture and shown on `/findings`.
+| Metric | Meaning |
+| --- | --- |
+| First output | First rendered content in the panel |
+| Interactive | First moment the output accepts input. HTML: the final document's load event. A2UI: first paint. Text: n/a |
+| Complete | All content rendered |
+| Stream end | Last byte from the model |
+| Tokens in / out | Usage reported by the API |
+| Cost | Tokens at list price (`lib/models.ts`), cache discounts ignored |
+| Valid | A2UI: no JSON or strict-validation errors. HTML: the reply is an HTML document. Any finish reason other than `stop` also counts against the run |
 
-### Validation
+Finished runs are appended to `localStorage` and can be downloaded with "Download run log".
 
-- **A2UI:** every message declares `v0.9.1` and matches the server-to-client schema; one surface on the basic catalog; every component passes its catalog schema; `MessageProcessor` accepts the surface under `STRICT_VALIDATION`. These are the same schemas and processor `@a2ui/react` renders with.
-- **HTML:** one complete document; no external references, network APIs or navigation; nothing the sandbox blocks (storage, modals, popups, parent access); every script parses; some script handles input.
-- **AG-UI:** the tool call has exactly `{description, data, output}`; both JSON Schemas compile; every `uiSchema` scope resolves; `initialData` has no type errors; the form can produce every required output property. On submit the panel validates the data against the tool call's `output` schema and shows it.
-
-### Sandbox
-
-Model-written HTML never enters the app DOM. It is shown only through `srcdoc` in an iframe whose sandbox is exactly `allow-scripts`, with a deny-all Content-Security-Policy prepended at render time (`lib/sandbox.ts`), so the browser refuses any network request the page attempts.
-
-## Commands
+## Setup
 
 ```bash
 pnpm install
-pnpm dev             # local development
-pnpm build           # production build
-pnpm lint
-pnpm fixtures        # rebuild /fixtures from /generation and re-validate
-
-# Browser check (needs Chromium: pnpm exec playwright install chromium)
-pnpm build && pnpm start -p 3111 &
-pnpm check:browser
+cp .env.example .env.local   # then add your ANTHROPIC_API_KEY
+pnpm dev
 ```
 
-Deployed on Vercel from `main`.
+On Vercel, set `ANTHROPIC_API_KEY` in the project's environment variables. Calls go straight to the Claude API through the AI SDK's Anthropic provider. There is no AI Gateway.
+
+`GET /api/data?league=nba&kind=scoreboard` runs one data query with no model call, which is handy for checking what ESPN returns.
+
+## Layout
+
+- `app/page.tsx`, `components/Playground.tsx`: the page, pickers, run orchestration and metrics strip.
+- `components/TextPanel.tsx`, `HtmlPanel.tsx`, `A2uiPanel.tsx`: the three renderers.
+- `app/api/data/route.ts`: the data step and the `getSportsData` tool.
+- `app/api/generate/route.ts`: one streamed generation, ending in a usage trailer.
+- `lib/espn.ts`: ESPN readers. `lib/prompts.ts`: system prompts. `lib/models.ts`: models, efforts, prices, preset prompts. `lib/sandbox.ts`: the iframe's Content-Security-Policy.
+
+## Notes
+
+- The ESPN endpoints are unofficial and undocumented. `lib/espn.ts` reads them defensively.
+- Server-side refusal fallbacks are left off on purpose, so a run is never silently served by a different model than the one being measured.
+- The page has no usage cap. Add one before sharing the URL widely.

@@ -1,24 +1,23 @@
+import { IMAGE_HOST } from "./prompts";
+
 /**
  * Host-side hardening for model-written HTML.
  *
- * The document is only ever shown through <iframe sandbox="allow-scripts" srcdoc>,
- * which gives it an opaque origin: no cookies, no storage, no parent DOM access.
- * On top of that we prepend a Content-Security-Policy that denies every network
- * fetch, so "no external requests" is enforced by the browser and not only by
- * the fixture validator. The fixture itself is never modified.
+ * The document is only ever shown through <iframe sandbox srcdoc>, which gives
+ * it an opaque origin: no cookies, no storage, no parent DOM access. A
+ * Content-Security-Policy is prepended that denies every network fetch except
+ * images from the one host the data's logos and headshots come from.
  */
 export const SANDBOX_CSP = [
   "default-src 'none'",
   "script-src 'unsafe-inline'",
   "style-src 'unsafe-inline'",
-  "img-src data: blob:",
+  `img-src data: blob: ${IMAGE_HOST}`,
   "media-src data: blob:",
   "font-src data:",
   "form-action 'none'",
   "base-uri 'none'",
 ].join("; ");
-
-export const SANDBOX_ATTR = "allow-scripts";
 
 export function withCsp(document: string): string {
   const meta = `<meta http-equiv="Content-Security-Policy" content="${SANDBOX_CSP}">`;
