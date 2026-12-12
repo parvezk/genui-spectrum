@@ -54,4 +54,16 @@ export const PRESETS = [
     prompt:
       "Show the most recent Man Utd vs Liverpool Premier League match with both line-ups as player cards. Let me switch between starters and substitutes and select a player to see their match stats.",
   },
+  {
+    id: "nfl",
+    label: "NFL",
+    prompt:
+      "Show this week's NFL scores. For the most recent finished game, show each team's passing, rushing and receiving leaders as player cards, and let me switch between the three.",
+  },
+  {
+    id: "tennis",
+    label: "Tennis Grand Slam",
+    prompt:
+      "Show the men's and women's singles finals from the most recent tennis Grand Slam with the set-by-set scores, and let me switch between the two finals.",
+  },
 ] as const;

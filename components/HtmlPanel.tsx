@@ -53,7 +53,7 @@ export default function HtmlPanel({
         title="Generated HTML"
         sandbox="allow-scripts"
         srcDoc={withCsp(cleanHtml(text))}
-        className="h-full min-h-[70vh] w-full border-0 bg-white"
+        className="h-full w-full border-0 bg-white"
         onLoad={() => {
           onMark("firstVisible");
           onMark("interactive");
@@ -68,7 +68,7 @@ export default function HtmlPanel({
       title="Generated HTML (streaming preview)"
       sandbox=""
       srcDoc={withCsp(preview)}
-      className="h-full min-h-[70vh] w-full border-0 bg-white"
+      className="h-full w-full border-0 bg-white"
     />
   );
 }

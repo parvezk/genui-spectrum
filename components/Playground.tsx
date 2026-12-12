@@ -126,6 +126,16 @@ export default function Playground() {
   // The settings of the run on screen, so a later picker change cannot relabel or reprice it.
   const active = useRef({ prompt: "", model, effort, calls: [] as DataStep["calls"] });
   const busy = data.status === "running" || APPROACHES.some((a) => runs[a].status === "running");
+  // Bumped by every run and reset, so a late A2UI action reply from an old run is dropped.
+  const generation = useRef(0);
+  // A finished run whose log entry has not been written yet.
+  const pendingLog = useRef<number | null>(null);
+
+  const flushLog = useCallback(() => {
+    if (pendingLog.current === null) return;
+    pendingLog.current = null;
+    appendLog({ at: new Date().toISOString(), ...active.current, runs: latestRuns.current });
+  }, []);
 
   const patch = useCallback((approach: Approach, change: (run: PanelRun) => PanelRun) => {
     setRuns((prev) => ({ ...prev, [approach]: change(prev[approach]) }));
@@ -185,6 +195,8 @@ export default function Playground() {
   async function run() {
     const p = prompt.trim();
     if (!p || busy) return;
+    flushLog();
+    const gen = ++generation.current;
     active.current = { prompt: p, model, effort, calls: [] };
     setShown({ model, effort });
     setRunId((id) => id + 1);
@@ -206,13 +218,18 @@ export default function Playground() {
     }
     await Promise.all(APPROACHES.map(generate));
     // One tick later the effect above has synced the finished runs into the ref.
-    setTimeout(() => appendLog({ at: new Date().toISOString(), ...active.current, runs: latestRuns.current }), 1000);
+    // A reset or a new run before then flushes it first.
+    pendingLog.current = gen;
+    setTimeout(() => {
+      if (pendingLog.current === gen) flushLog();
+    }, 1000);
   }
 
   /** The one A2UI round trip: the event goes back to Claude, and its reply updates the same surface. */
   const onAction = useCallback(
     async (action: A2uiAction) => {
       const { prompt: p, model: m, effort: e, calls } = active.current;
+      const gen = generation.current;
       const prior = latestRuns.current.a2ui.text;
       patch("a2ui", (run) => ({ ...run, action: { name: action.name, pending: true } }));
       const started = performance.now();
@@ -223,6 +240,7 @@ export default function Playground() {
           body: JSON.stringify({ approach: "a2ui", prompt: p, model: m, effort: e, data: calls, action, prior }),
         });
         const result = await readStream(response, () => {});
+        if (gen !== generation.current) return;
         if (result.error) throw new Error(result.error);
         patch("a2ui", (run) => ({
           ...run,
@@ -230,6 +248,7 @@ export default function Playground() {
           action: { name: action.name, pending: false, ms: performance.now() - started, usage: result.usage },
         }));
       } catch (error) {
+        if (gen !== generation.current) return;
         patch("a2ui", (run) => ({
           ...run,
           problems: [...run.problems, `Action failed: ${String(error)}`],
@@ -239,6 +258,16 @@ export default function Playground() {
     },
     [patch],
   );
+
+  /** Clears the prompt and the panels. The run log in localStorage is kept. */
+  function reset() {
+    flushLog();
+    generation.current += 1;
+    setPrompt("");
+    setData({ status: "idle", calls: [] });
+    setRuns(emptyRuns());
+    setRunId((id) => id + 1);
+  }
 
   function downloadLog() {
     const blob = new Blob([localStorage.getItem(LOG_KEY) ?? "[]"], { type: "application/json" });
@@ -264,7 +293,7 @@ export default function Playground() {
             <button
               key={preset.id}
               type="button"
-              className="rounded-full border border-zinc-300 px-3 py-1 hover:bg-zinc-100"
+              className="rounded-full border border-zinc-300 px-4 py-1.5 text-base font-medium hover:bg-zinc-100"
               onClick={() => setPrompt(preset.prompt)}
             >
               {preset.label}
@@ -304,9 +333,17 @@ export default function Playground() {
             className="min-w-0 flex-1 rounded border border-zinc-300 px-3 py-2 text-sm"
             value={prompt}
             onChange={(event) => setPrompt(event.target.value)}
-            placeholder="Ask about NBA or Premier League scores, players or standings"
+            placeholder="Ask about NBA, NFL, Premier League or Grand Slam tennis scores and players"
             aria-label="Prompt"
           />
+          <button
+            type="button"
+            disabled={busy}
+            onClick={reset}
+            className="rounded border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-40"
+          >
+            Reset
+          </button>
           <button
             type="submit"
             disabled={busy || !prompt.trim()}
@@ -340,7 +377,7 @@ export default function Playground() {
                 {APPROACH_LABELS[approach]}
                 <span className="text-xs font-normal text-zinc-500">{panel.status === "idle" ? "" : panel.status}</span>
               </h2>
-              <div className="min-h-[70vh] flex-1 overflow-auto">
+              <div className="h-[52vh] overflow-auto">
                 {panel.status === "error" && <p className="m-3 text-sm text-red-700">{panel.error}</p>}
                 {approach === "text" && <TextPanel text={panel.text} />}
                 {approach === "html" && panel.status !== "idle" && (

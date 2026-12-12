@@ -8,7 +8,7 @@ This is v2. v1 (25 fixtures, four panels including AG-UI, no live calls) lives o
 
 - Three approaches only: Text, HTML, A2UI. AG-UI is a later, separate comparison.
 - Live generation only. No fixtures.
-- Sports theme with real data from ESPN: NBA and Premier League. Tennis is on hold.
+- Sports theme with real data from ESPN: NBA, NFL, Premier League and Grand Slam tennis (ATP and WTA).
 - Interaction is narrow: select a player card or change a control and see updated stats. No prediction tools.
 - Later, not now: an offline eval run with the Batch API, and a usage cap before the page is shared publicly.
 

@@ -8,7 +8,7 @@ import { dataInstructions } from "@/lib/prompts";
 export const maxDuration = 300;
 
 const querySchema = z.object({
-  league: z.enum(["nba", "epl"]),
+  league: z.enum(["nba", "nfl", "epl", "atp", "wta"]),
   kind: z.enum(["scoreboard", "game", "standings", "schedule"]),
   dates: z
     .string()
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
       tools: {
         getSportsData: tool({
           description:
-            "Fetch real NBA or Premier League data: a scoreboard for a date or date range, one game's players and stats, the league standings, or one team's played matches this season.",
+            "Fetch real NBA, NFL, Premier League or tennis (ATP/WTA) data: a scoreboard for a date or date range, one game's players and stats, the league standings, or one team's played matches this season.",
           inputSchema: querySchema,
           execute: async (query) => {
             try {
