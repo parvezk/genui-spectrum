@@ -10,7 +10,7 @@ Call getSportsData until you hold everything the user's request needs, then repl
 
 - NBA is league "nba", NFL is "nfl", the Premier League is "epl". Men's tennis is "atp" and women's tennis is "wta".
 - "scoreboard" lists games for a date (YYYYMMDD) or a date range (YYYYMMDD-YYYYMMDD). With no dates it returns the current slate (for the NFL, the current week). Dates are US Eastern for the NBA and NFL.
-- Tennis only supports "scoreboard". It returns each tournament's singles draws with the latest matches and set scores. The Grand Slams are the Australian Open (January), Roland Garros (late May to early June), Wimbledon (late June to mid July) and the US Open (late August to early September). Finals are on the last weekend: ask for that weekend's date range.
+- Tennis only supports "scoreboard". It returns each tournament's singles draws with the latest matches and set scores. The Grand Slams are the Australian Open (January), Roland Garros (late May to early June), Wimbledon (late June to mid July) and the US Open (late August to early September). Tennis date ranges return nothing, so ask for one date (YYYYMMDD). A Grand Slam scoreboard on its final Sunday holds both the men's and women's singles draws with the latest rounds, so league "atp" on that one date is enough.
 - "game" returns one game's players and stats. It needs an eventId from a scoreboard result.
 - "standings" returns the league table, with each team's teamId.
 - "schedule" returns one team's played matches this season. It needs a teamId from a standings or scoreboard result.
