@@ -240,6 +240,14 @@ export default function Playground() {
     [patch],
   );
 
+  /** Clears the prompt and the panels. The run log in localStorage is kept. */
+  function reset() {
+    setPrompt("");
+    setData({ status: "idle", calls: [] });
+    setRuns(emptyRuns());
+    setRunId((id) => id + 1);
+  }
+
   function downloadLog() {
     const blob = new Blob([localStorage.getItem(LOG_KEY) ?? "[]"], { type: "application/json" });
     const link = document.createElement("a");
@@ -264,7 +272,7 @@ export default function Playground() {
             <button
               key={preset.id}
               type="button"
-              className="rounded-full border border-zinc-300 px-3 py-1 hover:bg-zinc-100"
+              className="rounded-full border border-zinc-300 px-4 py-1.5 text-base font-medium hover:bg-zinc-100"
               onClick={() => setPrompt(preset.prompt)}
             >
               {preset.label}
@@ -304,9 +312,17 @@ export default function Playground() {
             className="min-w-0 flex-1 rounded border border-zinc-300 px-3 py-2 text-sm"
             value={prompt}
             onChange={(event) => setPrompt(event.target.value)}
-            placeholder="Ask about NBA or Premier League scores, players or standings"
+            placeholder="Ask about NBA, NFL, Premier League or Grand Slam tennis scores and players"
             aria-label="Prompt"
           />
+          <button
+            type="button"
+            disabled={busy}
+            onClick={reset}
+            className="rounded border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-40"
+          >
+            Reset
+          </button>
           <button
             type="submit"
             disabled={busy || !prompt.trim()}
@@ -340,7 +356,7 @@ export default function Playground() {
                 {APPROACH_LABELS[approach]}
                 <span className="text-xs font-normal text-zinc-500">{panel.status === "idle" ? "" : panel.status}</span>
               </h2>
-              <div className="min-h-[70vh] flex-1 overflow-auto">
+              <div className="h-[52vh] overflow-auto">
                 {panel.status === "error" && <p className="m-3 text-sm text-red-700">{panel.error}</p>}
                 {approach === "text" && <TextPanel text={panel.text} />}
                 {approach === "html" && panel.status !== "idle" && (

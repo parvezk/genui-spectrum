@@ -12,7 +12,7 @@ Each panel shows its tokens, cost and timing. This is v2. The first version (25 
 
 ## How a run works
 
-1. **Data step.** `POST /api/data` lets Claude call one tool, `getSportsData`, which reads ESPN's public scoreboard endpoints (NBA and Premier League). The tool results are returned to the browser.
+1. **Data step.** `POST /api/data` lets Claude call one tool, `getSportsData`, which reads ESPN's public scoreboard endpoints (NBA, NFL, Premier League and ATP/WTA tennis). The tool results are returned to the browser.
 2. **Generation.** The browser sends the same prompt and the same tool results to `POST /api/generate` three times in parallel, once per approach. Only the system prompt changes. Each reply streams into its panel.
 3. **Interaction.** The HTML page handles interaction itself inside its sandbox. A2UI sends a button's event back to Claude through `/api/generate`, and the reply updates the same surface (one round trip). Text does not interact.
 

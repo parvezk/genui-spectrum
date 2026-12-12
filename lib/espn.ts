@@ -8,7 +8,10 @@ const BASE = "https://site.api.espn.com/apis";
 
 const LEAGUES = {
   nba: { sport: "basketball", slug: "nba" },
+  nfl: { sport: "football", slug: "nfl" },
   epl: { sport: "soccer", slug: "eng.1" },
+  atp: { sport: "tennis", slug: "atp" },
+  wta: { sport: "tennis", slug: "wta" },
 } as const;
 
 export type League = keyof typeof LEAGUES;
@@ -58,6 +61,7 @@ function competitor(c: Json, withLeaders: boolean) {
 
 function scoreboard(raw: Json) {
   const events: Json[] = raw?.events ?? [];
+  if (events.some((e) => Array.isArray(e?.groupings))) return tennisScoreboard(events);
   const withLeaders = events.length <= 20;
   return {
     day: raw?.day?.date,
@@ -76,6 +80,44 @@ function scoreboard(raw: Json) {
   };
 }
 
+/**
+ * Tennis scoreboards nest matches under each tournament's draws ("groupings").
+ * Only singles draws are kept, and only finished or live matches, newest round first.
+ */
+function tennisScoreboard(events: Json[]) {
+  return {
+    events: events.map((e) => ({
+      eventId: e?.id,
+      name: e?.name,
+      startDate: e?.date,
+      endDate: e?.endDate,
+      draws: (e?.groupings ?? [])
+        .filter((g: Json) => /singles/i.test(g?.grouping?.displayName ?? "") && !/junior|wheelchair|qualif/i.test(g?.grouping?.displayName ?? ""))
+        .map((g: Json) => ({
+          draw: g?.grouping?.displayName,
+          matches: (g?.competitions ?? [])
+            .filter((m: Json) => m?.status?.type?.state !== "pre")
+            .sort((a: Json, b: Json) => String(b?.date ?? "").localeCompare(String(a?.date ?? "")))
+            .slice(0, 8)
+            .map((m: Json) => ({
+              matchId: m?.id,
+              date: m?.date,
+              round: m?.round?.displayName,
+              status: m?.status?.type?.detail ?? m?.status?.type?.description,
+              players: (m?.competitors ?? []).map((c: Json) => ({
+                name: c?.athlete?.displayName,
+                country: c?.athlete?.flag?.alt,
+                flag: c?.athlete?.flag?.href,
+                seed: c?.curatedRank?.current,
+                winner: c?.winner,
+                sets: (c?.linescores ?? []).map((l: Json) => l?.value),
+              })),
+            })),
+        })),
+    })),
+  };
+}
+
 function athlete(a: Json) {
   return {
     name: a?.displayName,
@@ -87,20 +129,26 @@ function athlete(a: Json) {
 
 function game(raw: Json) {
   const header = raw?.header?.competitions?.[0];
-  // Basketball: boxscore.players[].statistics[0] holds labels plus one stat row per athlete.
-  const boxPlayers = (raw?.boxscore?.players ?? []).map((t: Json) => {
-    const block = t?.statistics?.[0];
+  // Basketball and football: boxscore.players[].statistics[] holds labels plus one stat
+  // row per athlete. Basketball has one block; football has one per category
+  // (passing, rushing, receiving, ...), which come back as statGroups.
+  const blockPlayers = (block: Json) => {
     const labels: string[] = block?.labels ?? block?.names ?? [];
+    return (block?.athletes ?? [])
+      .filter((p: Json) => !p?.didNotPlay)
+      .map((p: Json) => ({
+        ...athlete(p?.athlete),
+        starter: p?.starter,
+        stats: Object.fromEntries(labels.map((label, i) => [label, p?.stats?.[i]])),
+      }));
+  };
+  const boxPlayers = (raw?.boxscore?.players ?? []).map((t: Json) => {
+    const blocks: Json[] = t?.statistics ?? [];
+    const team = { team: t?.team?.displayName, logo: t?.team?.logo };
+    if (blocks.length <= 1) return { ...team, players: blockPlayers(blocks[0]) };
     return {
-      team: t?.team?.displayName,
-      logo: t?.team?.logo,
-      players: (block?.athletes ?? [])
-        .filter((p: Json) => !p?.didNotPlay)
-        .map((p: Json) => ({
-          ...athlete(p?.athlete),
-          starter: p?.starter,
-          stats: Object.fromEntries(labels.map((label, i) => [label, p?.stats?.[i]])),
-        })),
+      ...team,
+      statGroups: blocks.map((b) => ({ group: b?.text ?? b?.name, players: blockPlayers(b) })),
     };
   });
   // Soccer: rosters[].roster[] holds each player with a list of named stats.
